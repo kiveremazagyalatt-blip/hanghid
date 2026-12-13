@@ -38,7 +38,40 @@ internal static class RnNoise
             if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out var handle))
                 return handle;
         }
+
+        var extracted = ExtractEmbedded();
+        if (extracted != null && NativeLibrary.TryLoad(extracted, out var embeddedHandle))
+            return embeddedHandle;
+
         return IntPtr.Zero; // alapértelmezett keresés (pl. librnnoise.so teszteléshez)
+    }
+
+    /// <summary>Az exe-be ágyazott rnnoise.dll kicsomagolása a %LocalAppData%\HangHid\native mappába.</summary>
+    private static string? ExtractEmbedded()
+    {
+        try
+        {
+            using var stream = typeof(RnNoise).Assembly.GetManifestResourceStream("rnnoise.dll");
+            if (stream == null) return null;
+
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HangHid", "native");
+            Directory.CreateDirectory(dir);
+            string target = Path.Combine(dir, $"rnnoise-{stream.Length}.dll");
+
+            if (!File.Exists(target) || new FileInfo(target).Length != stream.Length)
+            {
+                string temp = $"{target}.{Environment.ProcessId}.tmp";
+                using (var file = File.Create(temp))
+                    stream.CopyTo(file);
+                File.Move(temp, target, true);
+            }
+            return target;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"A rnnoise.dll kicsomagolása nem sikerült: {ex.Message}");
+            return null;
+        }
     }
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

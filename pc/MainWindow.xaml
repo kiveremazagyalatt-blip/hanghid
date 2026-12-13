@@ -20,7 +20,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Image Source="pack://application:,,,/app.ico" Width="28" Height="28" VerticalAlignment="Center" />
+                <Image Source="pack://application:,,,/app.png" Width="28" Height="28" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock Grid.Column="1" Text="HangHíd" FontSize="20" FontWeight="SemiBold"
                            Margin="10,0,0,0" VerticalAlignment="Center" />
                 <Border Grid.Column="2" Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
@@ -191,7 +191,8 @@
                     <TextBlock Text="Általános" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
                     <CheckBox x:Name="AutostartSwitch" Style="{StaticResource Switch}" Content="Indítás Windows-szal (rögtön a tálcára)" />
                     <CheckBox x:Name="HotkeySwitch" Style="{StaticResource Switch}" Content="Mikrofon némítása: Ctrl + Alt + M" />
-                    <TextBlock Style="{StaticResource Sub}" Margin="0,12,0,0"
+                    <TextBlock x:Name="LogPathText" Style="{StaticResource Sub}" Margin="0,12,0,0" />
+                    <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,0"
                                Text="Bezáráskor a HangHíd a tálcán fut tovább. Kilépés: jobb klikk a tálcaikonon → Kilépés." />
                 </StackPanel>
             </Border>

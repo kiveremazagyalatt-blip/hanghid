@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         NativeMethods.UseDarkTitleBar(hwnd);
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
 
+        LogPathText.Text = $"Naplófájl: {Log.FilePath}";
         VersionText.Text = $"HangHíd {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)} · UDP {Protocol.Port}";
 
         LoadValues();

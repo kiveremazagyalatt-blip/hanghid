@@ -38,8 +38,15 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, args) =>
         {
-            Log.Write($"Váratlan hiba: {args.Exception.Message}");
+            Log.Write($"Váratlan hiba: {args.Exception}");
             args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Log.Write($"Végzetes hiba: {args.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Log.Write($"Háttérfeladat hiba: {args.Exception}");
+            args.SetObserved();
         };
 
         var settings = AppSettings.Load();

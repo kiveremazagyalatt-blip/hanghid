@@ -27,8 +27,11 @@ internal static class AudioDevices
             using var en = new MMDeviceEnumerator();
             foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
             {
-                string name = d.FriendlyName;
-                result.Add(new DeviceInfo(d.ID, name, IsVirtualCable(name)));
+                using (d)
+                {
+                    string name = d.FriendlyName;
+                    result.Add(new DeviceInfo(d.ID, name, IsVirtualCable(name)));
+                }
             }
         }
         catch (Exception ex)
@@ -43,7 +46,7 @@ internal static class AudioDevices
         try
         {
             using var en = new MMDeviceEnumerator();
-            var d = en.GetDefaultAudioEndpoint(DataFlow.Render, role);
+            using var d = en.GetDefaultAudioEndpoint(DataFlow.Render, role);
             return new DeviceInfo(d.ID, d.FriendlyName, IsVirtualCable(d.FriendlyName));
         }
         catch
@@ -131,6 +134,7 @@ internal static class AudioDevices
             using var en = new MMDeviceEnumerator();
             foreach (var capture in en.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
             {
+                using var _ = capture;
                 string name = capture.FriendlyName;
                 if (!IsVirtualCable(name)) continue;
                 var store = capture.Properties;

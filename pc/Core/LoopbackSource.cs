@@ -83,17 +83,26 @@ internal sealed class LoopbackSource : IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         if (e.BytesRecorded <= 0) return;
-        buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
-
-        int n;
-        while ((n = chain.Read(readBuffer, 0, readBuffer.Length)) > 0)
+        try
         {
-            for (int i = 0; i < n; i++)
+            buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+
+            int n;
+            while ((n = chain.Read(readBuffer, 0, readBuffer.Length)) > 0)
             {
-                pending[pendingCount++] = readBuffer[i];
-                if (pendingCount == FrameFloats)
-                    EmitFrame();
+                for (int i = 0; i < n; i++)
+                {
+                    pending[pendingCount++] = readBuffer[i];
+                    if (pendingCount == FrameFloats)
+                        EmitFrame();
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            // A felvevő szálon egy kezeletlen hiba az egész programot leállítaná.
+            pendingCount = 0;
+            Log.Write($"Hiba a PC hang feldolgozásában: {ex.Message}");
         }
     }
 
