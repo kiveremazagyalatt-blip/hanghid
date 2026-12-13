@@ -1,0 +1,18 @@
+# PC (.NET)
+pc/bin/
+pc/obj/
+pc/publish/
+pc/hanghid-settings.json
+
+# Aláíró kulcs – SOHA ne kerüljön fel GitHubra!
+*.jks
+*.keystore
+
+# Android
+android/.gradle/
+android/.idea/
+android/local.properties
+android/build/
+android/app/build/
+android/.kotlin/
+*.iml

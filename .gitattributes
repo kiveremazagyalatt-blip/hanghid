@@ -1,0 +1,9 @@
+* text=auto
+
+# A gradlew-nek Linuxon (GitHub Actions) LF sorvég kell, különben "sh\r" hibát dob
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.png binary

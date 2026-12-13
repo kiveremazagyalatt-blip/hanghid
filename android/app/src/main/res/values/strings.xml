@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HangHíd</string>
+    <string name="ip_hint">PC IP címe, pl. 192.168.1.10</string>
+    <string name="search">Keresés</string>
+    <string name="opt_play">PC hang → telefon (Bluetooth fülhallgató)</string>
+    <string name="opt_mic">Telefon mikrofon → PC</string>
+    <string name="opt_ns">Zajszűrés a mikrofonon</string>
+    <string name="start">Indítás</string>
+    <string name="stop">Leállítás</string>
+</resources>
