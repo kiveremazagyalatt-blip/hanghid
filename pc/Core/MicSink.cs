@@ -5,16 +5,18 @@ using NAudio.Wave.SampleProviders;
 namespace HangHid;
 
 /// <summary>
-/// A telefonról érkező mikrofonhangot lejátssza egy kimeneti eszközre –
-/// ez a VB-Audio "CABLE Input". A "CABLE Output" így mikrofonként jelenik meg
-/// a Windowsban (Discord, OBS, játékok stb.).
+/// A (már feldolgozott) mikrofonhangot lejátssza egy kimeneti eszközre – ez a VB-Audio
+/// "CABLE Input". A "CABLE Output" így mikrofonként jelenik meg a Windowsban.
 /// </summary>
 internal sealed class MicSink : IDisposable
 {
-    private static readonly TimeSpan MaxLatency = TimeSpan.FromMilliseconds(150);
-
     private readonly BufferedWaveProvider buffer;
     private readonly WasapiOut output;
+    private byte[] discard = new byte[9600];
+    private volatile int targetLatencyMs = 80;
+
+    /// <summary>Ennyi ms hangot tart legfeljebb pufferben; a többit eldobja, hogy ne nőjön a késés.</summary>
+    public int TargetLatencyMs { get => targetLatencyMs; set => targetLatencyMs = Math.Clamp(value, 20, 500); }
 
     public MicSink(MMDevice device)
     {
@@ -32,18 +34,25 @@ internal sealed class MicSink : IDisposable
         if (mix.SampleRate != Protocol.SampleRate)
             s = new WdlResamplingSampleProvider(s, mix.SampleRate);
 
-        output = new WasapiOut(device, AudioClientShareMode.Shared, true, 40);
+        output = new WasapiOut(device, AudioClientShareMode.Shared, true, 30);
         output.Init(s);
         output.Play();
     }
 
     public void Push(byte[] data, int offset, int count)
     {
-        // Ha a puffer túl nagyra nő (pl. Wi-Fi akadás után egyszerre jött sok csomag),
-        // eldobjuk, hogy ne csússzon el a késleltetés.
-        if (buffer.BufferedDuration > MaxLatency)
-            buffer.ClearBuffer();
         buffer.AddSamples(data, offset, count);
+
+        // Ha Wi-Fi akadás után egyszerre sok csomag jön, a fölösleget eldobjuk,
+        // így a késleltetés visszaáll a beállított értékre.
+        int bufferedMs = (int)buffer.BufferedDuration.TotalMilliseconds;
+        int target = targetLatencyMs;
+        if (bufferedMs > target + 40)
+        {
+            int excessBytes = (bufferedMs - target) * Protocol.SampleRate / 1000 * 2;
+            if (discard.Length < excessBytes) discard = new byte[excessBytes];
+            buffer.Read(discard, 0, excessBytes);
+        }
     }
 
     public void Dispose()

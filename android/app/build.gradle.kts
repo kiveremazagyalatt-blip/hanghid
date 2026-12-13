@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         // GitHub Actions alatt minden build eggyel nagyobb verziószámot kap, így frissítésként települ.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "1.0"
+        versionName = System.getenv("VERSION_NAME") ?: "2.0"
     }
 
     // Saját aláíró kulcs (opcionális): a GitHub Actions a secretekből adja át környezeti változóként.

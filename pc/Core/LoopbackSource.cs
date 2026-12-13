@@ -6,7 +6,8 @@ namespace HangHid;
 
 /// <summary>
 /// Felveszi azt, ami a kiválasztott hangkimeneten szól (WASAPI loopback),
-/// átalakítja 48 kHz / sztereó / 16 bitre, és 10 ms-os keretekben adja tovább.
+/// átalakítja 48 kHz / sztereó / 16 bitre, erősíti (boost + limiter),
+/// és 10 ms-os keretekben adja tovább.
 /// </summary>
 internal sealed class LoopbackSource : IDisposable
 {
@@ -20,10 +21,19 @@ internal sealed class LoopbackSource : IDisposable
     private readonly float[] readBuffer = new float[4096];
     private readonly float[] pending = new float[FrameFloats];
     private readonly byte[] frameBytes = new byte[FrameFloats * 2];
+    private readonly Limiter limiter = new(Protocol.SampleRate);
     private int pendingCount;
+    private volatile float gain = 1f;
 
     /// <summary>Egy 10 ms-os keret (1920 bájt PCM). A tömb újra lesz használva – másold, ha megtartod.</summary>
     public event Action<byte[]>? FrameReady;
+
+    /// <summary>Keretenként a nyers (erősítés előtti) RMS – a visszhang-érzékelőnek.</summary>
+    public Action<float>? RmsTap { get; set; }
+
+    public PeakMeter Meter { get; } = new();
+
+    public float Gain { get => gain; set => gain = Math.Clamp(value, 0f, 8f); }
 
     public string FormatDescription { get; }
 
@@ -31,7 +41,7 @@ internal sealed class LoopbackSource : IDisposable
     {
         capture = new WasapiLoopbackCapture(device);
         var format = Normalize(capture.WaveFormat);
-        FormatDescription = $"{format.SampleRate} Hz, {format.Channels} csatorna, {format.BitsPerSample} bit";
+        FormatDescription = $"{format.SampleRate} Hz, {format.Channels} csatorna";
 
         buffer = new BufferedWaveProvider(format)
         {
@@ -89,21 +99,45 @@ internal sealed class LoopbackSource : IDisposable
 
     private void EmitFrame()
     {
-        for (int i = 0; i < FrameFloats; i++)
+        float g = gain;
+        float peak = 0f;
+        double sumSquares = 0;
+
+        for (int i = 0; i < FrameFloats; i += 2)
         {
-            float v = pending[i];
-            if (v > 1f) v = 1f;
-            else if (v < -1f) v = -1f;
-            short sample = (short)(v * 32767f);
-            frameBytes[2 * i] = (byte)sample;
-            frameBytes[2 * i + 1] = (byte)(sample >> 8);
+            float l = pending[i];
+            float r = pending[i + 1];
+            sumSquares += l * l + r * r;
+
+            l *= g;
+            r *= g;
+            float lg = limiter.GainFor(MathF.Max(MathF.Abs(l), MathF.Abs(r)));
+            l *= lg;
+            r *= lg;
+
+            float a = MathF.Max(MathF.Abs(l), MathF.Abs(r));
+            if (a > peak) peak = a;
+
+            WriteSample(i, l);
+            WriteSample(i + 1, r);
         }
         pendingCount = 0;
+
+        Meter.Update(peak);
+        RmsTap?.Invoke((float)Math.Sqrt(sumSquares / FrameFloats));
         FrameReady?.Invoke(frameBytes);
+    }
+
+    private void WriteSample(int index, float v)
+    {
+        short s = (short)Math.Clamp(v * 32767f, -32768f, 32767f);
+        frameBytes[2 * index] = (byte)s;
+        frameBytes[2 * index + 1] = (byte)(s >> 8);
     }
 
     public void Dispose()
     {
+        capture.DataAvailable -= OnDataAvailable;
         try { capture.StopRecording(); } catch { /* már leállt */ }
         capture.Dispose();
     }

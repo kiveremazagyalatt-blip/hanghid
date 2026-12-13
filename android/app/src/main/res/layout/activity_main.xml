@@ -2,93 +2,223 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="@color/bg"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:paddingStart="18dp"
+        android:paddingTop="20dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="24dp">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- ===== Fejléc ===== -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:alpha="0.7"
-            android:text="PC ⇄ telefon ⇄ Bluetooth fülhallgató" />
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="@null"
+                android:src="@mipmap/ic_launcher" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="@string/app_name"
+                android:textColor="@color/text"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="18dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <EditText
-                android:id="@+id/ipField"
+            <View
+                android:id="@+id/statusDot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/dot"
+                android:backgroundTint="@color/sub" />
+
+            <TextView
+                android:id="@+id/statusText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="@string/ip_hint"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:singleLine="true" />
-
-            <Button
-                android:id="@+id/searchButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/search" />
+                android:text="Leállítva"
+                android:textColor="@color/text"
+                android:textSize="14sp" />
         </LinearLayout>
 
-        <CheckBox
-            android:id="@+id/playBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:checked="true"
-            android:text="@string/opt_play" />
+        <!-- ===== Kapcsolat ===== -->
+        <LinearLayout style="@style/Card">
 
-        <CheckBox
-            android:id="@+id/micBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:text="@string/opt_mic" />
+            <TextView
+                style="@style/CardTitle"
+                android:text="Kapcsolat" />
 
-        <CheckBox
-            android:id="@+id/nsBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:checked="false"
-            android:text="@string/opt_ns" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/startButton"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="24dp"
-            android:text="@string/start"
-            android:textSize="18sp" />
+                <EditText
+                    android:id="@+id/ipField"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_input"
+                    android:hint="@string/ip_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/searchButton"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/search" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/startButton"
+                style="@style/Btn"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/btn_primary"
+                android:text="@string/start"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- ===== PC hang -> fülhallgató ===== -->
+        <LinearLayout style="@style/Card">
+
+            <Switch
+                android:id="@+id/playSwitch"
+                style="@style/SwitchRow"
+                android:text="@string/opt_play"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/pcMeter"
+                style="@style/Meter"
+                android:indeterminate="false"
+                android:progressDrawable="@drawable/meter"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:max="1000"
+                android:indeterminateOnly="false" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Label"
+                    android:text="Hangerő boost" />
+
+                <TextView
+                    android:id="@+id/gainValue"
+                    style="@style/LabelValue"
+                    android:text="100%" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/gainSeek"
+                style="@style/Seek"
+                android:max="40" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Label"
+                    android:text="Puffer (késleltetés)" />
+
+                <TextView
+                    android:id="@+id/bufferValue"
+                    style="@style/LabelValue"
+                    android:text="80 ms" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/bufferSeek"
+                style="@style/Seek"
+                android:max="26" />
+
+            <TextView
+                style="@style/Sub"
+                android:layout_marginTop="8dp"
+                android:text="Kisebb = kisebb késés. Ha szaggat, növeld. A Bluetooth fülhallgató ezen felül kb. 150–250 ms-ot késik." />
+        </LinearLayout>
+
+        <!-- ===== Mikrofon -> PC ===== -->
+        <LinearLayout style="@style/Card">
+
+            <Switch
+                android:id="@+id/micSwitch"
+                style="@style/SwitchRow"
+                android:text="@string/opt_mic"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/micMeter"
+                style="@style/Meter"
+                android:indeterminate="false"
+                android:progressDrawable="@drawable/meter"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:max="1000"
+                android:indeterminateOnly="false" />
+
+            <Button
+                android:id="@+id/muteButton"
+                style="@style/Btn"
+                android:layout_width="match_parent"
+                android:layout_marginTop="14dp"
+                android:text="Mikrofon némítása" />
+
+            <Switch
+                android:id="@+id/nsSwitch"
+                style="@style/SwitchRow"
+                android:layout_marginTop="10dp"
+                android:text="@string/opt_ns" />
+
+            <TextView
+                style="@style/Sub"
+                android:text="Az AI zajszűrés és a mikrofon boost a PC programban van. Ezt csak akkor kapcsold be, ha az nem elég." />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Leállítva"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:alpha="0.6"
+            style="@style/Sub"
+            android:layout_marginTop="4dp"
             android:text="Tipp: a fülhallgatót a telefonhoz párosítsd. A mikrofon mindig a telefon saját mikrofonja, így a fülhallgató jó minőségű (A2DP) módban marad." />
     </LinearLayout>
 </ScrollView>

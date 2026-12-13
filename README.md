@@ -7,8 +7,21 @@ PC hang  ──Wi-Fi/UDP──▶  telefon  ──Bluetooth──▶  fülhallga
 PC "mikrofon" (CABLE Output)  ◀──Wi-Fi/UDP──  telefon beépített mikrofonja
 ```
 
-- **pc/**: Windows konzolprogram (C#, .NET 8, NAudio). Felveszi, ami a gépen szól (WASAPI loopback), és elküldi a telefonnak. A telefonról érkező mikrofonhangot a VB-Audio Virtual Cable-be játssza, így a Windowsban mikrofonként látszik.
+- **pc/**: Windows program (C#, .NET 8, WPF, NAudio). Felveszi, ami a gépen szól (WASAPI loopback), és elküldi a telefonnak. A telefonról érkező mikrofonhangot a VB-Audio Virtual Cable-be játssza, így a Windowsban mikrofonként látszik.
 - **android/**: Android app (Kotlin, nincs külső függősége). Előtérben futó szolgáltatásként lejátssza a PC hangját (az Android magától a csatlakoztatott BT fülhallgatóra küldi), és a telefon saját mikrofonját visszaküldi a PC-nek.
+
+### Funkciók (2.0)
+
+| | PC | Telefon |
+|---|---|---|
+| Sötét, letisztult felület | ✓ | ✓ |
+| Hangszintmérők | mindkét irány | mindkét irány |
+| Hangerő boost (limiterrel, nem torzít) | PC hang és mikrofon, max. 400% | PC hang, max. 300% |
+| AI zajszűrés (RNNoise) + erősség + csendkapu | ✓ | (a telefon saját, egyszerűbb szűrője) |
+| Mikrofon némítás | gomb, tálca, **Ctrl+Alt+M** | gomb |
+| Késleltetés-állítás | mikrofon puffer | fülhallgató puffer |
+| Visszhang-felismerés és -javítás | ✓ (lásd lent) | |
+| Tálcaikon, indulás Windows-szal | ✓ | |
 
 A formátum mindkét irányban tömörítetlen 48 kHz-es, 16 bites PCM, 10 ms-os UDP csomagokban. A PC→telefon irány sztereó, kb. 1,5 Mbit/s, a mikrofon mono, kb. 0,8 Mbit/s. Ez otthoni Wi-Fin bőven belefér.
 
@@ -77,19 +90,34 @@ Kulcs nélkül a GitHub minden buildnél új, ideiglenes debug kulccsal írja al
 ## 1. PC oldal
 
 1. Telepítsd a **VB-Audio Virtual Cable**-t (ingyenes): https://vb-audio.com/Cable/. A telepítő után indítsd újra a gépet.
-2. Telepítsd a **.NET 8 SDK**-t (csak a fordításhoz kell): https://dotnet.microsoft.com/download/dotnet/8.0
-3. Futtasd a `pc\build-pc.bat`-ot. Ez a `pc\publish\HangHid.exe` fájlt készíti el, ami önmagában is fut, nem kell hozzá .NET.
-4. Indítsd el a `HangHid.exe`-t. Első indításkor megkérdezi:
-   - **melyik kimenet hangját küldje**: Enter = az alapértelmezett hangszóró/fejhallgató,
-   - **hova menjen a telefon mikrofonja**: Enter = `CABLE Input` (ezt magától felajánlja).
+2. Töltsd le a `HangHid.exe`-t a GitHub Releases/Actions oldalról (lásd fent), vagy fordítsd le a `pc\build-pc.bat`-tal. Ehhez .NET 8 SDK kell.
+3. Indítsd el. A program magától választ:
+   - **Forrás**: az alapértelmezett hangszóró/fejhallgató. Ennek a hangját hallod a fülhallgatóban.
+   - **Mikrofon kimenete**: `CABLE Input`.
 
-   A választást megjegyzi. Ha újra akarod választani: `HangHid.exe --setup`
-5. Ha a Windows tűzfal rákérdez, engedélyezd **Magánhálózaton**. A program az UDP **47801**-es portot használja.
-6. A program kiírja a gép IP-címét. Az ablak címsorában élőben látod az állapotot és a csomagszámot.
+   Mindkettőt átállíthatod a legördülő listákban.
+4. Ha a Windows tűzfal rákérdez, engedélyezd **Magánhálózaton** (UDP 47801).
+5. A fejlécben látod, melyik IP-címet kell beírni a telefonon. Az ablak bezárásakor a program a **tálcán** fut tovább. Kilépés: jobb klikk a tálcaikonon → Kilépés.
 
-**Mikrofonként** Discordban, OBS-ben, játékokban stb. válaszd ki ezt: **CABLE Output (VB-Audio Virtual Cable)**.
+**Mikrofonként** Discordban, OBS-ben, játékokban stb. ezt válaszd: **CABLE Output (VB-Audio Virtual Cable)**.
 
-> Fejlesztés közben: `cd pc` → `dotnet run` (vagy `dotnet run -- --setup`).
+### Visszhang („visszahallom magam a fülhallgatóban”)
+
+Ez akkor van, ha a mikrofonhang valahol visszakerül abba a kimenetbe, amit a program a telefonra küld. A program magától keresi a tipikus okokat, figyelmeztet, és ahol lehet, egy **Javítás** gombot is ad:
+
+1. **A Windows alapértelmezett kimenete a „CABLE Input”.** A VB-Cable telepítője gyakran ezt állítja be. Ilyenkor minden hang, a mikrofonod is, a kábelbe megy. → *Javítás* gomb: visszaállítja a hangszóródra.
+2. **Be van kapcsolva „Az eszköz figyelése” a CABLE Output-on.** → A gomb megnyitja a beállítást: CABLE Output → Tulajdonságok → Figyelés → vedd ki a pipát.
+3. **Egy program kijátssza a mikrofont**, pl. az OBS-ben a mikrofonon „Monitor and Output” van. → Állítsd „Monitor Off”-ra.
+
+Ezen felül a program **méri is**, hogy a mikrofonod hangja megjelenik-e a küldött hangban. Ha igen, piros „Visszhang észlelve” jelzést mutat, akkor is, ha az ok valami más.
+
+### AI zajszűrés
+
+Az [RNNoise](https://github.com/xiph/rnnoise) neurális hálós zajszűrő (Xiph.org, BSD licenc) a PC-n fut, a telefonról jövő hangon. Ventilátorzajt teszteken kb. 50 dB-lel csökkent, a beszédet meghagyja.
+- **Erősség**: 100% = teljesen szűrt hang. Ha robotos a hangod, vedd lejjebb.
+- **Csendkapu**: amikor nem beszélsz, teljes csendet ad. A halk, egyenletes zajokat is eltünteti.
+
+A `native/rnnoise.dll` az RNNoise v0.1.1 forrásából készült MinGW-vel (`-O3 -shared`). Licenc: `native/RNNOISE-LICENSE.txt`.
 
 ## 2. Android oldal
 
@@ -104,6 +132,7 @@ Kulcs nélkül a GitHub minden buildnél új, ideiglenes debug kulccsal írja al
 2. Indítsd el a PC-n a `HangHid.exe`-t.
 3. A telefonon nyisd meg a HangHíd appot, és nyomj a **Keresés** gombra (vagy írd be a PC IP címét), majd az **Indítás**-ra.
 4. Kérni fogja a mikrofon és az értesítés engedélyt. Az értesítésből bármikor le lehet állítani, és lezárt képernyővel is megy.
+5. A boost, a puffer és a némítás futás közben is állítható.
 
 ---
 
@@ -112,7 +141,7 @@ Kulcs nélkül a GitHub minden buildnél új, ideiglenes debug kulccsal írja al
 - **Késleltetés:** a Bluetooth fülhallgató önmagában 150–250 ms-ot hozzátesz, ezt semmilyen app nem tudja megkerülni. Videónézéshez és beszélgetéshez rendben van, ritmusjátékhoz nem. Ha teheted, 5 GHz-es Wi-Fit használj.
 - **Wi-Fi nélkül:** kapcsold be a telefonon az **USB-internetmegosztást** (USB tethering). Így a PC és a telefon közös hálózatra kerül a kábelen át, ami gyakran stabilabb is. A Keresés ilyenkor is működik.
 - **Miért a telefon saját mikrofonja?** Ha a BT fülhallgató mikrofonját használná, a fülhallgató „telefon módba” (HFP) váltana, és a zene telefonhang-minőségűre romlana. Az app ezért kifejezetten a beépített mikrofont kéri.
-- **Zajszűrés:** az Android hangkommunikációs módját használja (zajszűrés és visszhangszűrés). Ha furcsán szól, vagy romlik tőle a fülhallgató hangja, kapcsold ki.
+- **Telefon saját zajszűrése:** az Android hangkommunikációs módja. Az AI zajszűrés a PC-n jobb, ezt csak akkor kapcsold be, ha az nem elég.
 - **A PC hangszórója is szól?** A loopback azt veszi fel, ami a kiválasztott kimeneten megy. Ha a PC-n nem akarod hallani, a hangszóró saját gombjával halkítsd le, vagy húzd ki. A Windows hangerő-csúszka vagy a némítás a továbbított hangot is befolyásolhatja.
 
 ## Hibaelhárítás
@@ -121,9 +150,11 @@ Kulcs nélkül a GitHub minden buildnél új, ideiglenes debug kulccsal írja al
 |---|---|
 | „Nincs válasz a PC-től” | Fut az exe? Ugyanazon a hálózaton vagytok? Tűzfalon engedélyezve van (Magánhálózat)? Vendég-Wi-Fi vagy „AP isolation” letilthatja a gépek közti forgalmat. |
 | A Keresés nem talál semmit | Néhány router blokkolja a broadcastot. Írd be kézzel a PC által kiírt IP-t. |
-| Kapcsolódva van, de nincs hang | Szól valami a PC-n? Ha a gépen semmi sem szól, nem megy csomag (`PC→tel 0/s`). Jó kimenetet választottál? (`--setup`) |
+| Kapcsolódva van, de nincs hang | Szól valami a PC-n? Ha a gépen semmi sem szól, nem megy csomag. Jó forrást választottál? |
 | Recseg, szaggat | Gyenge Wi-Fi. Közelebb a routerhez, 5 GHz, vagy USB-internetmegosztás. |
-| Visszhangzik a saját hangom | A „hova menjen a mikrofon” és a „melyik kimenet hangját küldjem” ugyanaz az eszköz lett, vagy a Windows alapértelmezett kimenete a CABLE Input. A program ilyenkor figyelmeztet. |
+| Visszhangzik a saját hangom | Lásd fent a „Visszhang” részt. A program figyelmeztet és javítani is tud. |
+| Szaggat / recseg | Növeld a puffert: a mikrofonét a PC-n, a fülhallgatóét a telefonon. |
+| Torzít a hang | Vedd lejjebb a boostot. A limiter megakadályozza a túlvezérlést, de 300% fölött már hallható, ahogy dolgozik. |
 | Nincs mikrofon a PC-n | Discordban/OBS-ben a **CABLE Output** legyen kiválasztva bemenetnek. |
 
 ## Protokoll (ha bővíteni akarod)
@@ -144,6 +175,4 @@ Ha 4 mp-ig nincs HELLO, a PC bontja a kapcsolatot. A régebbi vagy duplikált cs
 ## Továbbfejlesztési ötletek
 
 - Opus tömörítés (kevesebb sávszélesség, mobilnetes kapcsolathoz is jó lenne)
-- Tálcaikonos (WPF/WinForms) felület a konzol helyett
-- Állítható pufferméret / késleltetés a telefonon
 - Több telefon egyszerre

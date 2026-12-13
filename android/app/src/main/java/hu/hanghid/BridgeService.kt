@@ -78,6 +78,7 @@ class BridgeService : Service() {
         bridge?.stop()
         bridge = null
         releaseLocks()
+        BridgeState.connected = false
         status = "Leállítva"
         super.onDestroy()
     }
@@ -117,7 +118,7 @@ class BridgeService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("HangHíd fut")
             .setContentText(text)
             .setContentIntent(open)

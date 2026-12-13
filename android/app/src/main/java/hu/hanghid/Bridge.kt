@@ -17,11 +17,13 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.exp
 
 /**
  * A tényleges hangtovábbítás. Három szál:
  *  - fő szál: ~1 mp-enként HELLO a PC-nek (így tudja a PC, hova küldje a hangot), állapotjelzés
- *  - fogadó szál: PC hang -> AudioTrack (Android a csatlakoztatott Bluetooth fülhallgatón játssza le)
+ *  - fogadó szál: PC hang -> erősítés -> AudioTrack (a Bluetooth fülhallgatón szól)
  *  - mikrofon szál: a telefon BEÉPÍTETT mikrofonja -> PC
  */
 class Bridge(
@@ -37,6 +39,10 @@ class Bridge(
     @Volatile private var pcName = ""
     @Volatile private var error: String? = null
     private var mainThread: Thread? = null
+
+    // Limiter a boosthoz (csak a fogadó szál használja)
+    private val limiterRelease = exp(-1.0 / (0.12 * Protocol.SAMPLE_RATE)).toFloat()
+    private var limiterEnv = 0f
 
     fun start() {
         running = true
@@ -77,6 +83,7 @@ class Bridge(
             try { w.join(1500) } catch (_: InterruptedException) { }
         }
         socket.close()
+        BridgeState.connected = false
     }
 
     private fun helloLoop(socket: DatagramSocket, host: InetAddress) {
@@ -92,6 +99,7 @@ class Bridge(
             if (!running) break
 
             val connected = SystemClock.elapsedRealtime() - lastAckMs < 3000
+            BridgeState.connected = connected
             var text = if (connected) {
                 "Kapcsolódva: $pcName (${host.hostAddress})"
             } else {
@@ -120,6 +128,11 @@ class Bridge(
         var lastSeq = 0
         var haveSeq = false
 
+        // Késleltetés-szabályozás: ennyi képkocka (frame) van még lejátszatlanul az AudioTrackben.
+        var writtenFrames = 0L
+        var playedFrames = 0L
+        var lastHead = 0L
+
         try {
             while (running) {
                 packet.length = buf.size // a receive() felülírja a hosszt, minden körben vissza kell állítani
@@ -141,9 +154,24 @@ class Bridge(
                         if (haveSeq && Protocol.isStale(seq, lastSeq)) continue
                         lastSeq = seq
                         haveSeq = true
-                        // Nem blokkoló írás: ha a puffer tele van, a keret elveszik,
-                        // így a késleltetés nem tud a puffer méreténél nagyobbra nőni.
-                        track.write(buf, Protocol.HEADER, len - Protocol.HEADER, AudioTrack.WRITE_NON_BLOCKING)
+
+                        val bytes = len - Protocol.HEADER
+                        val peak = applyGain(buf, Protocol.HEADER, bytes, LiveSettings.playGain)
+                        BridgeState.updatePcPeak(peak)
+
+                        // Ha a pufferben már több van a beállítottnál, ezt a keretet eldobjuk,
+                        // így a késés nem kúszik fel (pl. Wi-Fi akadás után).
+                        val head = track.playbackHeadPosition.toLong() and 0xffffffffL
+                        var delta = head - lastHead
+                        if (delta < 0) delta += 1L shl 32
+                        playedFrames += delta
+                        lastHead = head
+                        val queued = writtenFrames - playedFrames
+                        val target = Protocol.SAMPLE_RATE.toLong() * LiveSettings.playBufferMs / 1000
+                        if (queued > target) continue
+
+                        val n = track.write(buf, Protocol.HEADER, bytes, AudioTrack.WRITE_NON_BLOCKING)
+                        if (n > 0) writtenFrames += n / 4
                     }
                     Protocol.HELLO_ACK -> {
                         pcName = String(buf, Protocol.HEADER, len - Protocol.HEADER, Charsets.UTF_8)
@@ -159,12 +187,44 @@ class Bridge(
         }
     }
 
+    /** 16 bites sztereó PCM erősítése helyben, limiterrel. Visszatér a csúccsal (0..1). */
+    private fun applyGain(b: ByteArray, offset: Int, bytes: Int, gain: Float): Float {
+        var peak = 0f
+        var i = offset
+        val end = offset + bytes - 3
+        while (i <= end) {
+            var l = ((b[i].toInt() and 0xff) or (b[i + 1].toInt() shl 8)).toShort() / 32768f * gain
+            var r = ((b[i + 2].toInt() and 0xff) or (b[i + 3].toInt() shl 8)).toShort() / 32768f * gain
+
+            val a = maxOf(abs(l), abs(r))
+            limiterEnv = if (a > limiterEnv) a else limiterEnv * limiterRelease
+            if (limiterEnv > 0.95f) {
+                val g = 0.95f / limiterEnv
+                l *= g
+                r *= g
+            }
+            val p = maxOf(abs(l), abs(r))
+            if (p > peak) peak = p
+
+            if (gain != 1f || limiterEnv > 0.95f) {
+                val ls = (l * 32767f).toInt().coerceIn(-32768, 32767)
+                val rs = (r * 32767f).toInt().coerceIn(-32768, 32767)
+                b[i] = ls.toByte()
+                b[i + 1] = (ls shr 8).toByte()
+                b[i + 2] = rs.toByte()
+                b[i + 3] = (rs shr 8).toByte()
+            }
+            i += 4
+        }
+        return peak
+    }
+
     private fun createTrack(): AudioTrack {
         val minBuf = AudioTrack.getMinBufferSize(
             Protocol.SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT,
         )
-        // kb. 80–100 ms puffer: elég a Wi-Fi ingadozására, de nem túl nagy késleltetés
-        val size = maxOf(minBuf * 2, Protocol.PC_FRAME_BYTES * 8)
+        // Nagy puffer, de a késést a receiveLoop a beállított értéken tartja.
+        val size = maxOf(minBuf * 2, Protocol.SAMPLE_RATE * 4 * 40 / 100)
         return AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -181,7 +241,6 @@ class Bridge(
             )
             .setBufferSizeInBytes(size)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
     }
 
@@ -190,7 +249,7 @@ class Bridge(
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
 
         val source = if (noiseSuppression) {
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION // zajszűrés + visszhangszűrés
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION
         } else {
             MediaRecorder.AudioSource.MIC
         }
@@ -242,6 +301,13 @@ class Bridge(
                     off += n
                 }
                 if (!running) break
+
+                if (LiveSettings.micMuted) {
+                    packet.fill(0, Protocol.HEADER, packet.size)
+                } else {
+                    BridgeState.updateMicPeak(peakOf(packet, Protocol.HEADER, Protocol.MIC_FRAME_BYTES))
+                }
+
                 Protocol.writeSeq(packet, seq++)
                 try { socket.send(datagram) } catch (_: IOException) { if (!running) break }
             }
@@ -249,6 +315,17 @@ class Bridge(
             try { recorder.stop() } catch (_: Exception) { }
             recorder.release()
         }
+    }
+
+    private fun peakOf(b: ByteArray, offset: Int, bytes: Int): Float {
+        var peak = 0
+        var i = offset
+        while (i < offset + bytes - 1) {
+            val s = abs(((b[i].toInt() and 0xff) or (b[i + 1].toInt() shl 8)).toShort().toInt())
+            if (s > peak) peak = s
+            i += 2
+        }
+        return peak / 32768f
     }
 
     private fun sleepWhileRunning(ms: Long) {

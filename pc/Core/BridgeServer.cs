@@ -4,6 +4,8 @@ using System.Text;
 
 namespace HangHid;
 
+internal readonly record struct BridgeStats(bool Connected, string? PhoneAddress, bool PhoneWantsAudio, bool PhoneSendsMic, int TxPerSecond, int RxPerSecond);
+
 /// <summary>
 /// UDP szerver: fogadja a telefon jelentkezését és mikrofonhangját,
 /// és a PC hangját a telefon címére küldi.
@@ -13,7 +15,6 @@ internal sealed class BridgeServer : IDisposable
     private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(4);
 
     private readonly UdpClient udp;
-    private readonly MicSink? mic;
     private readonly byte[] machineName = Encoding.UTF8.GetBytes(Environment.MachineName);
     private readonly object gate = new();
 
@@ -27,9 +28,11 @@ internal sealed class BridgeServer : IDisposable
     private int txPackets;
     private int rxPackets;
 
-    public BridgeServer(MicSink? mic)
+    /// <summary>Beérkezett mikrofonkeret (buffer, offset, count) – a fogadó szálon hívódik.</summary>
+    public Action<byte[], int, int>? MicFrameReceived { get; set; }
+
+    public BridgeServer()
     {
-        this.mic = mic;
         udp = new UdpClient(Protocol.Port);
         udp.Client.SendBufferSize = 256 * 1024;
         udp.Client.ReceiveBufferSize = 256 * 1024;
@@ -37,7 +40,6 @@ internal sealed class BridgeServer : IDisposable
         if (OperatingSystem.IsWindows())
         {
             // Windows alatt egy "port unreachable" ICMP után a következő Receive kivételt dob.
-            // SIO_UDP_CONNRESET kikapcsolja ezt a viselkedést.
             const int SIO_UDP_CONNRESET = -1744830452;
             udp.Client.IOControl(SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
         }
@@ -80,31 +82,38 @@ internal sealed class BridgeServer : IDisposable
             if (!Protocol.TryParse(r.Buffer, out byte type, out uint seq))
                 continue;
 
-            switch (type)
+            try
             {
-                case Protocol.Discover:
-                    Reply(Protocol.DiscoverAck, r.RemoteEndPoint);
-                    break;
+                switch (type)
+                {
+                    case Protocol.Discover:
+                        Reply(Protocol.DiscoverAck, r.RemoteEndPoint);
+                        break;
 
-                case Protocol.Hello:
-                    HandleHello(r.RemoteEndPoint, r.Buffer.Length > Protocol.HeaderSize ? r.Buffer[Protocol.HeaderSize] : (byte)0);
-                    Reply(Protocol.HelloAck, r.RemoteEndPoint);
-                    break;
+                    case Protocol.Hello:
+                        HandleHello(r.RemoteEndPoint, r.Buffer.Length > Protocol.HeaderSize ? r.Buffer[Protocol.HeaderSize] : (byte)0);
+                        Reply(Protocol.HelloAck, r.RemoteEndPoint);
+                        break;
 
-                case Protocol.Bye:
-                    lock (gate)
-                    {
-                        if (client != null && client.Equals(r.RemoteEndPoint))
+                    case Protocol.Bye:
+                        lock (gate)
                         {
-                            Log.Write($"A telefon lecsatlakozott ({client.Address}).");
-                            client = null;
+                            if (client != null && client.Equals(r.RemoteEndPoint))
+                            {
+                                Log.Write($"A telefon lecsatlakozott ({client.Address}).");
+                                client = null;
+                            }
                         }
-                    }
-                    break;
+                        break;
 
-                case Protocol.MicAudio:
-                    HandleMic(r, seq);
-                    break;
+                    case Protocol.MicAudio:
+                        HandleMic(r, seq);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"Hiba egy csomag feldolgozásakor: {ex.Message}");
             }
         }
     }
@@ -122,11 +131,8 @@ internal sealed class BridgeServer : IDisposable
 
                 var parts = new List<string>();
                 if ((flags & Protocol.FlagWantsPcAudio) != 0) parts.Add("PC hang → telefon");
-                if ((flags & Protocol.FlagSendsMic) != 0) parts.Add("telefon mikrofon → PC");
-                Log.Write($"{(isNew ? "Telefon csatlakozott" : "Beállítás változott")}: {from.Address}  [{string.Join(", ", parts)}]");
-
-                if ((flags & Protocol.FlagSendsMic) != 0 && mic == null)
-                    Log.Write("  Figyelem: a telefon küldene mikrofont, de a PC-n nincs mikrofon-kimenet kiválasztva (indítsd újra --setup kapcsolóval).");
+                if ((flags & Protocol.FlagSendsMic) != 0) parts.Add("mikrofon → PC");
+                Log.Write($"{(isNew ? "Telefon csatlakozott" : "Beállítás változott")}: {from.Address} [{string.Join(", ", parts)}]");
             }
             lastHello = DateTime.UtcNow;
         }
@@ -134,7 +140,6 @@ internal sealed class BridgeServer : IDisposable
 
     private void HandleMic(UdpReceiveResult r, uint seq)
     {
-        if (mic == null) return;
         lock (gate)
         {
             if (client == null || !client.Equals(r.RemoteEndPoint))
@@ -145,7 +150,7 @@ internal sealed class BridgeServer : IDisposable
             haveMicSeq = true;
         }
         Interlocked.Increment(ref rxPackets);
-        mic.Push(r.Buffer, Protocol.HeaderSize, r.Buffer.Length - Protocol.HeaderSize);
+        MicFrameReceived?.Invoke(r.Buffer, Protocol.HeaderSize, r.Buffer.Length - Protocol.HeaderSize);
     }
 
     private void Reply(byte type, IPEndPoint to)
@@ -154,8 +159,8 @@ internal sealed class BridgeServer : IDisposable
         try { udp.Send(packet, packet.Length, to); } catch (SocketException) { }
     }
 
-    /// <summary>Másodpercenként hívandó: időtúllépés kezelése és állapot szöveg az ablak címsorába.</summary>
-    public string Tick()
+    /// <summary>Másodpercenként hívandó: időtúllépés kezelése és statisztika.</summary>
+    public BridgeStats Tick()
     {
         int tx = Interlocked.Exchange(ref txPackets, 0);
         int rx = Interlocked.Exchange(ref rxPackets, 0);
@@ -166,8 +171,12 @@ internal sealed class BridgeServer : IDisposable
                 Log.Write($"A telefon nem válaszol, kapcsolat bontva ({client.Address}).");
                 client = null;
             }
-            string state = client == null ? "várakozás a telefonra" : $"kapcsolódva: {client.Address}";
-            return $"HangHíd | {state} | PC→tel {tx}/s | tel→PC {rx}/s";
+            return new BridgeStats(
+                client != null,
+                client?.Address.ToString(),
+                (clientFlags & Protocol.FlagWantsPcAudio) != 0,
+                (clientFlags & Protocol.FlagSendsMic) != 0,
+                tx, rx);
         }
     }
 
