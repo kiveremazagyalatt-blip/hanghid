@@ -322,9 +322,9 @@ public partial class MainWindow : Window
         if (!engine.Settings.HotkeyEnabled) return;
 
         bool ok = NativeMethods.RegisterHotKey(hwnd, HotkeyId,
-            NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, NativeMethods.VK_M);
+            NativeMethods.MOD_CONTROL | NativeMethods.MOD_SHIFT | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, NativeMethods.VK_M);
         if (!ok)
-            Log.Write("A Ctrl+Alt+M gyorsbillentyűt már egy másik program használja.");
+            Log.Write("A Ctrl+Shift+Alt+M gyorsbillentyűt már egy másik program használja.");
     }
 
     private IntPtr WndProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

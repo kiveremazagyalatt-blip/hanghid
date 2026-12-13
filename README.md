@@ -18,7 +18,7 @@ PC "mikrofon" (CABLE Output)  ◀──Wi-Fi/UDP──  telefon beépített mikr
 | Hangszintmérők | mindkét irány | mindkét irány |
 | Hangerő boost (limiterrel, nem torzít) | PC hang és mikrofon, max. 400% | PC hang, max. 300% |
 | AI zajszűrés (RNNoise) + erősség + csendkapu | ✓ | (a telefon saját, egyszerűbb szűrője) |
-| Mikrofon némítás | gomb, tálca, **Ctrl+Alt+M** | gomb |
+| Mikrofon némítás | gomb, tálca, **Ctrl+Shift+Alt+M** | gomb |
 | Késleltetés-állítás | mikrofon puffer | fülhallgató puffer |
 | Visszhang-felismerés és -javítás | ✓ (lásd lent) | |
 | Tálcaikon, indulás Windows-szal | ✓ | |

@@ -190,7 +190,7 @@
                 <StackPanel>
                     <TextBlock Text="Általános" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
                     <CheckBox x:Name="AutostartSwitch" Style="{StaticResource Switch}" Content="Indítás Windows-szal (rögtön a tálcára)" />
-                    <CheckBox x:Name="HotkeySwitch" Style="{StaticResource Switch}" Content="Mikrofon némítása: Ctrl + Alt + M" />
+                    <CheckBox x:Name="HotkeySwitch" Style="{StaticResource Switch}" Content="Mikrofon némítása: Ctrl + Shift + Alt + M" />
                     <TextBlock x:Name="LogPathText" Style="{StaticResource Sub}" Margin="0,12,0,0" />
                     <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,0"
                                Text="Bezáráskor a HangHíd a tálcán fut tovább. Kilépés: jobb klikk a tálcaikonon → Kilépés." />
